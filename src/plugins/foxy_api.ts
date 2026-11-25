@@ -156,6 +156,36 @@ export function apply(ctx: Context, config: LivingMemoryConfig) {
             koa.body = { ok: true, created: 1, ids: [memory.id] }
         })
 
+        ctx.server.post('/foxy-memory/archive', async (koa: any) => {
+            const token = String(koa.headers.authorization ?? '').replace(
+                /^Bearer\s+/iu,
+                ''
+            )
+            if (!authorized(config, token, koa.req?.socket?.remoteAddress)) {
+                koa.status = 401
+                koa.body = { ok: false, error: 'unauthorized' }
+                return
+            }
+            const payload = (koa.request.body ?? {}) as {
+                presetId?: string
+                ids?: string[]
+            }
+            const presetId = payload.presetId?.trim() || defaultPreset(config)
+            const ids = Array.isArray(payload.ids)
+                ? payload.ids.map((id) => String(id).trim()).filter(Boolean)
+                : []
+            if (!ids.length) {
+                koa.status = 400
+                koa.body = { ok: false, error: 'ids is required' }
+                return
+            }
+            const result = await service().archiveActiveMemories(
+                presetId,
+                ids
+            )
+            koa.body = { ok: true, archived: result.archived }
+        })
+
         ctx.server.post('/foxy-memory/ingest', async (koa: any) => {
             const token = String(koa.headers.authorization ?? '').replace(
                 /^Bearer\s+/iu,
