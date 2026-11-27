@@ -31,6 +31,7 @@ interface IngestPayload extends RecordPayload {
         speakerKey?: string
         speakerLabel?: string
         createdAt?: string | number
+        at?: string | number
     }>
 }
 
@@ -217,7 +218,8 @@ export function apply(ctx: Context, config: LivingMemoryConfig) {
                         content: prefix(record, text),
                         keywords: payload.keywords ?? [],
                         summary: payload.summary ?? null,
-                        importance: payload.importance ?? null
+                        importance: payload.importance ?? null,
+                        createdAt: message.createdAt ?? message.at
                     },
                     record.speakerKey ? [record.speakerKey] : undefined
                 )

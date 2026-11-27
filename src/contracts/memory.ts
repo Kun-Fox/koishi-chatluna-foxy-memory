@@ -298,6 +298,8 @@ export interface MemoryMutationInput {
     summary?: string | null
     sentiment?: string | null
     importance?: number | null
+    /** 原始事件时间；缺省时使用入库时间。 */
+    createdAt?: string | number | Date
 }
 
 export type MemoryUpdatePatch = Partial<MemoryMutationInput> & {

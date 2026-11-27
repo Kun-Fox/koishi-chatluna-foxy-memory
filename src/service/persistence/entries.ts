@@ -517,12 +517,18 @@ export class LivingMemoryEntryRepository
         input: MemoryMutationInput,
         speakerKeys?: string[]
     ) {
+        const requestedCreatedAt =
+            input.createdAt == null ? null : new Date(input.createdAt)
+        const createdAt =
+            requestedCreatedAt && !Number.isNaN(requestedCreatedAt.getTime())
+                ? requestedCreatedAt
+                : new Date()
         const record = this.buildMemoryEntry(
             scope,
             input,
             [],
             null,
-            new Date(),
+            createdAt,
             speakerKeys ?? resolveScopeSpeakerKeys(scope)
         )
         await this.transact(async (database) => {
