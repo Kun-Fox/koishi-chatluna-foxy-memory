@@ -482,6 +482,10 @@ export class ChatLunaLivingMemoryService extends Service<LivingMemoryConfig> {
     /** 定时收尾：把不足阈值的积压消息补提一次。 */
     async flushExtraction() {
         const flushed = await this.extractionCoordinator.flushAll()
+        this.memoryLogger.diagnosticSummary(() => ({
+            event: '记忆提取定时收尾',
+            detail: `补提会话：${flushed} 个`
+        }))
         if (flushed > 0) {
             this.memoryLogger.summary(
                 '记忆提取定时收尾',
