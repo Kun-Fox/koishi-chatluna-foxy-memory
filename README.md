@@ -63,6 +63,8 @@ persona: |
 
 模型、提取、召回、Dream、用户画像、工具、白名单等配置沿用 LivingMemory 的完整 Schema；平台筛选、身份合并、DSH HTTP API 与迁移导入导出已加入当前版本。
 
+提取默认按 `extractionWindowMessages` 条数触发；设置 `extractionFlushTime`（24 小时制 `HH:mm`，多个用逗号分隔，如 `23:50` 或 `12:30,23:50`）后，到点会把不足阈值的积压消息补提一次，用于夜间收尾。
+
 当前已加入：
 
 - 记忆列表的“平台来源”筛选（QQ / 微博 / B站 / DSH）。

@@ -492,6 +492,37 @@ describe('LivingMemoryExtractionCoordinator', () => {
         expect(harness.getExtractorCalls()).toBe(0)
     })
 
+    it('flushes below-threshold backlog when the flush timer fires', async () => {
+        const harness = createHarness({ window: 4 })
+        await queueExtraction(harness)
+        harness.messageLog.appendReply(scope.conversationId, [
+            entry('user', '残留问题'),
+            entry('assistant', '残留回答')
+        ])
+        await queueExtraction(harness)
+        expect(harness.getExtractorCalls()).toBe(0)
+
+        const flushed = await harness.coordinator.flushAll()
+        expect(flushed).toBe(1)
+        await waitFor(
+            () => harness.getExtractorCalls() === 1,
+            'flush drain settle'
+        )
+        expect(harness.getExtractorInputs()[0]).toContain('残留问题')
+    })
+
+    it('skips scopes without backlog when flushing', async () => {
+        const harness = createHarness({ window: 4 })
+        harness.messageLog.appendReply(scope.conversationId, [
+            entry('user', 'a'),
+            entry('assistant', 'b')
+        ])
+        await queueExtraction(harness)
+        await settleDrain()
+        expect(await harness.coordinator.flushAll()).toBe(0)
+        expect(harness.getExtractorCalls()).toBe(0)
+    })
+
     it('initializes the cold cursor at the current tail without dumping history', async () => {
         const harness = createHarness({ window: 2 })
         harness.messageLog.appendReply(scope.conversationId, [

@@ -224,7 +224,8 @@ export class LivingMemoryExtractionCoordinator {
     async queue(
         scope: MemoryScope,
         options: QueueExtractionOptions,
-        initialCursor?: () => number
+        initialCursor?: () => number,
+        force = false
     ) {
         if (this.config.extractionWindowMessages === 0) return
         if (!this.isExtractionWhitelisted(scope)) return
@@ -253,10 +254,28 @@ export class LivingMemoryExtractionCoordinator {
         }
         state.scope = scope
         state.options = options
-        this.schedule(key, state)
+        this.schedule(key, state, force)
     }
 
-    private schedule(key: string, state: ExtractionScopeState) {
+    /** 定时收尾：把不足阈值的积压补提一次。 */
+    async flushAll() {
+        if (this.config.extractionWindowMessages === 0) return 0
+        let flushed = 0
+        for (const [key, state] of this.stateByScope) {
+            if (state.resolveInitialCursor) continue
+            const backlog = this.messageLog.afterSeq(
+                state.scope.conversationId,
+                state.cursorSeq
+            ).length
+            if (backlog === 0) continue
+            if (this.runningScopeKeys.has(key)) continue
+            this.schedule(key, state, true)
+            flushed += 1
+        }
+        return flushed
+    }
+
+    private schedule(key: string, state: ExtractionScopeState, force = false) {
         const { scope, options } = state
         const window = this.config.extractionWindowMessages
 
@@ -264,13 +283,14 @@ export class LivingMemoryExtractionCoordinator {
             scope.conversationId,
             state.cursorSeq
         ).length
-        if (backlog < window) {
+        if (!force && backlog < window) {
             this.logger.diagnosticSummary(() => ({
                 event: '等待记忆提取',
                 detail: `${formatLogScope(scope)}; 消息提取阈值：${backlog}/${window} 条`
             }))
             return
         }
+        if (force && backlog === 0) return
 
         if (this.runningScopeKeys.has(key)) {
             this.logger.diagnosticSummary(() => ({

@@ -77,6 +77,20 @@ import { loadMemorySourceMessages } from './query_projections'
 import { LivingMemoryLogger } from '../logging/logger'
 import { MessageLogRegistry } from '../transcript/message_log/message_log_registry'
 
+/** 解析定时收尾配置，非法项直接忽略。 */
+const parseFlushTimes = (raw: string): Set<string> => {
+    const times = new Set<string>()
+    for (const part of raw.split(',')) {
+        const match = /^(\d{1,2}):(\d{2})$/.exec(part.trim())
+        if (!match) continue
+        const hour = Number(match[1])
+        const minute = Number(match[2])
+        if (hour > 23 || minute > 59) continue
+        times.add(`${String(hour).padStart(2, '0')}:${match[2]}`)
+    }
+    return times
+}
+
 export class ChatLunaLivingMemoryService extends Service<LivingMemoryConfig> {
     readonly memoryLogger: LivingMemoryLogger
     /** 会话消息日志：召回与提取共用的唯一消息历史视界。 */
@@ -93,6 +107,9 @@ export class ChatLunaLivingMemoryService extends Service<LivingMemoryConfig> {
     private readonly dreamWorker: LivingMemoryDreamWorkerClient
     private readonly mutations: LivingMemoryMutationService
     private archivedMemoryCleanup = Promise.resolve()
+    /** 定时收尾提取的轮询句柄与上次触发的分钟标记。 */
+    private extractionFlushDispose?: () => void
+    private lastFlushMinute = ''
 
     constructor(
         public readonly ctx: Context,
@@ -334,9 +351,11 @@ export class ChatLunaLivingMemoryService extends Service<LivingMemoryConfig> {
         }
         this.queueExpiredArchivedMemoryCleanup('startup')
         await this.archivedMemoryCleanup
+        this.startExtractionFlushTimer()
     }
 
     protected async stop() {
+        this.extractionFlushDispose?.()
         await Promise.all([
             this.dreamCoordinator.stop(),
             this.userProfiles.stop()
@@ -458,6 +477,40 @@ export class ChatLunaLivingMemoryService extends Service<LivingMemoryConfig> {
 
     clearRecallState() {
         this.recallCoordinator.clearAll()
+    }
+
+    /** 定时收尾：把不足阈值的积压消息补提一次。 */
+    async flushExtraction() {
+        const flushed = await this.extractionCoordinator.flushAll()
+        if (flushed > 0) {
+            this.memoryLogger.summary(
+                '记忆提取定时收尾',
+                `补提会话：${flushed} 个`
+            )
+        }
+        return flushed
+    }
+
+    private startExtractionFlushTimer() {
+        const times = parseFlushTimes(this.config?.extractionFlushTime ?? '')
+        if (times.size === 0) return
+        this.extractionFlushDispose = this.ctx.setInterval(() => {
+            const now = new Date()
+            const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(
+                now.getMinutes()
+            ).padStart(2, '0')}`
+            if (!times.has(hhmm)) return
+            if (this.lastFlushMinute === hhmm) return
+            this.lastFlushMinute = hhmm
+            this.flushExtraction().catch((error) => {
+                this.memoryLogger.summary(
+                    '记忆提取定时收尾失败',
+                    `触发时间：${hhmm}`,
+                    'warn',
+                    error
+                )
+            })
+        }, 30_000)
     }
 
     async cleanupConversation(conversationId: string) {
@@ -689,11 +742,7 @@ export class ChatLunaLivingMemoryService extends Service<LivingMemoryConfig> {
         )
     }
 
-    async matchProfilesByKeywords(
-        presetId: string,
-        text: string,
-        limit = 3
-    ) {
+    async matchProfilesByKeywords(presetId: string, text: string, limit = 3) {
         const haystack = String(text ?? '').toLocaleLowerCase()
         if (!haystack.trim()) return []
         const page = await this.listUserProfiles({

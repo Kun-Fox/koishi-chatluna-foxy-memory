@@ -199,6 +199,11 @@ export const Config: Schema<Config> = Schema.intersect([
                 '未提取的消息累计达到该条数时自动提取一次记忆。设为 0 时关闭自动提取。'
             )
             .default(30),
+        extractionFlushTime: Schema.string()
+            .description(
+                '定时收尾提取时间，24 小时制 HH:mm，多个用逗号分隔（如 23:50 或 12:30,23:50）。到点后把不足阈值的积压消息补提一次；留空关闭。'
+            )
+            .default(''),
         enableAutoDream: Schema.boolean()
             .description('自动提取保存新记忆后，检索近邻并通过 Dream 整理。')
             .default(true),
@@ -227,10 +232,14 @@ export const Config: Schema<Config> = Schema.intersect([
             .description('请求未指定 presetId 时使用的记忆池。')
             .default('foxy3（Character）'),
         foxyOwnerId: Schema.string()
-            .description('DSH 私聊推送默认接收人 QQ 号；留空时请求必须带 userId。')
+            .description(
+                'DSH 私聊推送默认接收人 QQ 号；留空时请求必须带 userId。'
+            )
             .default(''),
         foxyBotId: Schema.string()
-            .description('发送私聊优先使用的机器人 selfId；留空使用第一个可用 bot。')
+            .description(
+                '发送私聊优先使用的机器人 selfId；留空使用第一个可用 bot。'
+            )
             .default('')
     }).description('DSH 记忆 API')
 ])

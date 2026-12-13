@@ -103,6 +103,8 @@ export interface LivingMemoryConfig {
     embeddingModel: string
     rerankModel: string
     extractionWindowMessages: number
+    /** 定时收尾提取时间，24 小时制 HH:mm，多个用逗号分隔；留空关闭。 */
+    extractionFlushTime?: string
     extractionIncludeOverheard: boolean
     enableExtractionWhitelist: boolean
     extractionWhitelist: string[]
